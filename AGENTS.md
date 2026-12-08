@@ -30,9 +30,9 @@ Before changing architecture, container handling, host-guest bridge contracts, t
    - Desktop (Linux, Windows, macOS) and Mobile (Android, iOS) share one responsive UI/UX codebase and design token set—never fork separate desktop-only and mobile-only interfaces.
    - Every shell screen, drawer, reader toolbar, search panel, and translation popover must work identically in `rtl` (Persian/Arabic) and `ltr` locales using logical CSS properties (`inline-start`, `inline-end`, `margin-inline`, etc.).
 
-6. **No store, no telemetry, no DRM:**
+6. **No store, no telemetry, no DRM, permissive Apache-2.0:**
    - Do not add centralized marketplace backends, ad networks, analytics beacons, or DRM/obfuscation logic. Subscriptions are decentralized HTTP/HTTPS fetches of static `oru-feed.json` manifests (with optional user-configured HTTP/SOCKS5 proxy).
-   - Keep all code and dependencies compatible with **GPL-3.0-or-later**.
+   - Keep all code and linked dependencies strictly compatible with **Apache-2.0** (never link GPL/AGPL libraries into Oru crates, preserving third-party embedding and custom viewer freedom).
 
 ## Specialized Workspace Skills
 

@@ -6,8 +6,8 @@ This roadmap tracks engineering milestones from foundation specifications throug
 
 ## M0 — Foundation & Shared Format Contract (Completed)
 
-- [x] Establish repository vision, origin story (`docs/story.md`), and GPL-3.0-or-later licensing.
-- [x] Record foundational Architectural Decision Records (`docs/foundation/001`–`006`).
+- [x] Establish repository vision, origin story (`docs/story.md`), and permissive Apache-2.0 licensing.
+- [x] Record foundational Architectural Decision Records (`docs/foundation/001`–`007`).
 - [x] Define canonical `.oru` v1 container, `manifest.json`, `window.oru` bridge, and `oru-feed.json` specs (`docs/format-spec.md`) synchronized with **[Oru-Maker](https://github.com/seyalco/Oru-Maker)**.
 - [x] Publish contributor & AI agent rules (`AGENTS.md`) and operational skills (`skills/`).
 

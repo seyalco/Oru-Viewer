@@ -1,12 +1,12 @@
 # Oru Viewer
 
-[![License: GPL v3](https://img.shields.io/badge/License-GPLv3-blue.svg?style=flat-square)](LICENSE)
+[![License: Apache-2.0](https://img.shields.io/badge/License-Apache_2.0-blue.svg?style=flat-square)](LICENSE)
 [![Format: .oru v1](https://img.shields.io/badge/Format-.oru%20v1-0ea5e9?style=flat-square)](docs/format-spec.md)
 [![Companion: Oru Maker](https://img.shields.io/badge/Companion-Oru--Maker-6366f1?style=flat-square)](https://github.com/seyalco/Oru-Maker)
 
 > **A distraction-free, cross-platform reader and serverless subscription library for `.oru` interactive Astro books.**
 
-**Oru Viewer** is the free, open-source (**GPL-3.0-or-later**) reader application for the **Oru (`.oru`)** interactive document ecosystem. Instead of reinventing a proprietary layout compiler or trapping content inside static PDFs, Oru uses **compiled Astro static sites** packaged into a single shareable `.oru` container—bringing native responsive reflow, interactive quizzes, spoilers, copyable code, KaTeX math, rich media, embedded fonts, and creator-authored dark/light themes to desktop and mobile with one unified experience.
+**Oru Viewer** is the permissive, open-source (**Apache-2.0**) reference reader application for the **Oru (`.oru`)** interactive document ecosystem. Instead of reinventing a proprietary layout compiler or trapping content inside static PDFs, Oru uses **compiled Astro static sites** packaged into a single shareable `.oru` container—bringing native responsive reflow, interactive quizzes, spoilers, copyable code, KaTeX math, rich media, embedded fonts, and creator-authored dark/light themes to desktop and mobile with one unified experience.
 
 Companion authoring & packaging tool: **[Oru Maker](https://github.com/seyalco/Oru-Maker)** (CLI, TUI, and GUI).
 
@@ -73,4 +73,4 @@ flowchart LR
 
 ## License
 
-Oru Viewer is free software released under the **[GNU General Public License v3.0 or later (GPL-3.0-or-later)](LICENSE)**. Creators retain complete ownership and licensing freedom over the `.oru` books and content they author and sell or share.
+Oru Viewer and its underlying Rust format libraries are released under the permissive **[Apache License 2.0 (Apache-2.0)](LICENSE)**—allowing anyone to embed `.oru` support into open-source or commercial applications, build specialized custom viewers, and include explicit patent protection across the ecosystem. Creators retain complete ownership and licensing freedom over the `.oru` books they author, share, or sell.
