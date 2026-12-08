@@ -1,0 +1,28 @@
+# Rust / Cargo / Tauri
+target/
+src-tauri/target/
+src-tauri/gen/
+**/*.rs.bk
+
+# Frontend / Node
+node_modules/
+dist/
+.vite/
+*.tsbuildinfo
+
+# Local runtime state & environment
+.env
+.env.*
+*.oru.state.json
+*.sqlite
+*.sqlite-shm
+*.sqlite-wal
+
+# OS & Editor
+.DS_Store
+Thumbs.db
+.idea/
+.vscode/*
+!.vscode/extensions.json
+*~
+*.swp
