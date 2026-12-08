@@ -24,7 +24,6 @@
         </nav>
 
         <div class="header-actions">
-          <button id="uiLangToggle" class="ghost-btn" type="button" title="Switch UI Language (EN / FA)">FA / EN</button>
           <button id="themeToggle" class="ghost-btn" type="button" title="Toggle Theme">◐</button>
         </div>
       </header>
@@ -134,6 +133,13 @@
       <section id="view-settings" class="view">
         <form id="settingsForm" class="panel settings-grid">
           <h2 data-i18n="appearance">Appearance &amp; Reading Comfort</h2>
+          <label>
+            <span>Interface Language (English is the default reference UI prior to v1.0)</span>
+            <select id="setUiLocale">
+              <option value="en">English (Default)</option>
+              <option value="fa">Persian / فارسی (Experimental)</option>
+            </select>
+          </label>
           <label>
             <span data-i18n="themeLabel">Theme</span>
             <select id="setTheme">

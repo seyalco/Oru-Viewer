@@ -443,6 +443,7 @@ async function triggerSync(url) {
 
 function populateSettings() {
   const s = state.snapshot.settings;
+  document.getElementById('setUiLocale').value = s.ui_locale || 'en';
   document.getElementById('setTheme').value = s.theme;
   document.getElementById('setFontScale').value = s.font_scale;
   document.getElementById('setTypoOverride').checked = s.typography_override;
@@ -518,13 +519,8 @@ document.querySelectorAll('.tab-btn').forEach((btn) => {
   btn.addEventListener('click', () => switchView(btn.dataset.view));
 });
 
-document.getElementById('uiLangToggle').addEventListener('click', async () => {
-  const next = state.uiLocale === 'en' ? 'fa' : 'en';
-  applyUiLocale(next);
-  if (state.snapshot) {
-    state.snapshot.settings.ui_locale = next;
-    await transport.updateSettings(state.snapshot.settings);
-  }
+document.getElementById('setUiLocale')?.addEventListener('change', (e) => {
+  applyUiLocale(e.target.value);
 });
 
 document.getElementById('themeToggle').addEventListener('click', async () => {
@@ -655,7 +651,7 @@ document.getElementById('settingsForm').addEventListener('submit', async (e) => 
   e.preventDefault();
   const settings = {
     theme: document.getElementById('setTheme').value,
-    ui_locale: state.uiLocale,
+    ui_locale: document.getElementById('setUiLocale')?.value || state.uiLocale,
     font_scale: Number(document.getElementById('setFontScale').value) || 100,
     typography_override: document.getElementById('setTypoOverride').checked,
     e_ink_mode: document.getElementById('setEink').checked,

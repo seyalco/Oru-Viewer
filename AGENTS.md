@@ -26,9 +26,10 @@ Before changing architecture, container handling, host-guest bridge contracts, t
    - Astro books control their own layout, animations, interactive islands, and native dark/light themes. Sync the host theme preference (`prefers-color-scheme` and `window.oru.theme`) cleanly without injecting destructive CSS resets into guest content.
    - Provide built-in fallback font stacks (covering Persian/Arabic RTL, Latin, and monospace) via standard CSS custom properties, while offering opt-in reader overrides (font scale, user-imported fallback font, contrast/night filter, and reduced-motion/e-ink mode) only when explicitly toggled by the user.
 
-5. **Unified cross-platform UI & first-class RTL:**
+5. **Unified cross-platform UI, English reference UI until stable, & first-class RTL book content:**
    - Desktop (Linux, Windows, macOS) and Mobile (Android, iOS) share one responsive UI/UX codebase and design token set—never fork separate desktop-only and mobile-only interfaces.
-   - Every shell screen, drawer, reader toolbar, search panel, and translation popover must work identically in `rtl` (Persian/Arabic) and `ltr` locales using logical CSS properties (`inline-start`, `inline-end`, `margin-inline`, etc.).
+   - **English (`en`, `ltr`) is the default and reference UI language** prior to v1.0 stability; keep optional UI language switching in Settings only and defer full UI translation maintenance until stable.
+   - Keep CSS logical properties (`inline-start`, `inline-end`, `margin-inline`, etc.) so both `rtl` (Persian/Arabic) and `ltr` book content and layouts render cleanly.
 
 6. **No store, no telemetry, no DRM, permissive Apache-2.0:**
    - Do not add centralized marketplace backends, ad networks, analytics beacons, or DRM/obfuscation logic. Subscriptions are decentralized HTTP/HTTPS fetches of static `oru-feed.json` manifests (with optional user-configured HTTP/SOCKS5 proxy).
