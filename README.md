@@ -2,13 +2,16 @@
 
 [![License: Apache-2.0](https://img.shields.io/badge/License-Apache_2.0-blue.svg?style=flat-square)](LICENSE)
 [![Format: .oru v1](https://img.shields.io/badge/Format-.oru%20v1-0ea5e9?style=flat-square)](docs/format-spec.md)
-[![Companion: Oru Maker](https://img.shields.io/badge/Companion-Oru--Maker-6366f1?style=flat-square)](https://github.com/seyalco/Oru-Maker)
+[![Desktop Studio: Oru Studio](https://img.shields.io/badge/Studio-Oru--Studio-10b981?style=flat-square)](https://github.com/seyalco/Oru-Studio)
+[![Packaging Core: Oru Maker Core](https://img.shields.io/badge/Core-Oru--Maker--Core-6366f1?style=flat-square)](https://github.com/seyalco/Oru-Maker-Core)
 
 > **A distraction-free, cross-platform reader and serverless subscription library for `.oru` interactive Astro books.**
 
 **Oru Viewer** is the permissive, open-source (**Apache-2.0**) reference reader application for the **Oru (`.oru`)** interactive document ecosystem. Instead of reinventing a proprietary layout compiler or trapping content inside static PDFs, Oru uses **compiled Astro static sites** packaged into a single shareable `.oru` container—bringing native responsive reflow, interactive quizzes, spoilers, copyable code, KaTeX math, rich media, embedded fonts, and creator-authored dark/light themes to desktop and mobile with one unified experience.
 
-Companion authoring & packaging tool: **[Oru Maker](https://github.com/seyalco/Oru-Maker)** (CLI, TUI, and GUI).
+Companion repositories in the Oru ecosystem:
+- **[Oru Studio](https://github.com/seyalco/Oru-Studio)** — Zero-friction standalone desktop authoring app & hackable base Astro book template for non-technical creators.
+- **[Oru Maker Core](https://github.com/seyalco/Oru-Maker-Core)** — Headless Rust packaging engine, CLI (`--json`), TUI (`ratatui`), and `@oru/astro` component kit.
 
 ---
 

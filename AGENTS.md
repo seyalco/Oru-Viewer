@@ -1,6 +1,6 @@
 # Oru Viewer Contributor & Agent Guidance
 
-Oru Viewer is the cross-platform reader and serverless subscription client for `.oru` interactive books (**Tauri v2 / Rust** host + **unified responsive UI**). Authoring, Astro project inspection, and `.oru` archive creation belong exclusively to the companion repository **[Oru-Maker](https://github.com/seyalco/Oru-Maker)**.
+Oru Viewer is the cross-platform reader and serverless subscription client for `.oru` interactive books (**Tauri v2 / Rust** host + **unified responsive UI**). Headless Astro project inspection and `.oru` archive packaging belong exclusively to **[Oru-Maker-Core](https://github.com/seyalco/Oru-Maker-Core)**, while visual desktop authoring and local media vaults belong exclusively to **[Oru-Studio](https://github.com/seyalco/Oru-Studio)**.
 
 Before changing architecture, container handling, host-guest bridge contracts, translation security, subscription sync, or UI structure, read **[docs/foundation/](docs/foundation/README.md)** and **[docs/format-spec.md](docs/format-spec.md)**. If a proposed change conflicts with a recorded foundation decision, state the conflict explicitly and update the corresponding decision file in the same change—never bypass it silently.
 
