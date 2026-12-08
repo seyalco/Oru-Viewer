@@ -2,7 +2,9 @@
 <html lang="en" dir="ltr">
   <head>
     <meta charset="utf-8" />
-    <meta name="viewport" content="width=device-width, initial-scale=1" />
+    <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover" />
+    <meta name="theme-color" content="#0b1120" />
+    <link rel="manifest" href="/manifest.webmanifest" />
     <title>Oru Viewer — Interactive Astro Books</title>
     <link rel="stylesheet" href="/styles.css" />
   </head>
@@ -32,8 +34,10 @@
         <div class="toolbar">
           <input id="librarySearch" class="search-input" type="search" placeholder="Search books..." />
           <div class="toolbar-group">
-            <input id="openPathInput" class="path-input" type="text" placeholder="/path/to/book.oru" />
-            <button id="openBookBtn" class="primary-btn" type="button" data-i18n="openOru">Open .oru</button>
+            <label class="primary-btn file-import-btn" for="importFileInput" data-i18n="importOru">+ Import .oru</label>
+            <input id="importFileInput" type="file" accept=".oru,application/zip" hidden />
+            <input id="openPathInput" class="path-input desktop-only" type="text" placeholder="/path/to/book.oru" />
+            <button id="openBookBtn" class="ghost-btn desktop-only" type="button" data-i18n="openOru">Open Path</button>
           </div>
         </div>
         <div id="libraryGrid" class="library-grid"></div>

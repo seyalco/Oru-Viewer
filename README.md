@@ -89,6 +89,7 @@ The Tauri v2 wrapper in `apps/viewer-tauri/src-tauri` shares the exact same Rust
 | :--- | :--- |
 | **[docs/story.md](docs/story.md)** | Origin story, pedagogical motivation, and why Oru chose Astro over custom compilers and stores |
 | **[docs/architecture.md](docs/architecture.md)** | Runtime architecture, Rust crate boundaries, `oru://` protocol, `window.oru` bridge, and UI layers |
+| **[docs/mobile.md](docs/mobile.md)** | Unified Tauri v2 Android & iOS architecture, scoped-storage `.oru` import, and automated APK builds |
 | **[docs/format-spec.md](docs/format-spec.md)** | Canonical `.oru` v1 archive layout, `manifest.json` schema, `window.oru` API, and `oru-feed.json` spec |
 | **[docs/roadmap.md](docs/roadmap.md)** | Phased implementation and cross-platform deployment milestones (`M0`–`M5`) |
 | **[docs/foundation/](docs/foundation/README.md)** | Numbered Architectural Decision Records (ADRs) explaining **why** key decisions were made and what was rejected |

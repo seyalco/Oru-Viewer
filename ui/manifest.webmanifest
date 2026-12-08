@@ -1,0 +1,9 @@
+{
+  "name": "Oru Viewer",
+  "short_name": "Oru",
+  "description": "Offline-first reader and subscription library for .oru interactive Astro books.",
+  "start_url": "/",
+  "display": "standalone",
+  "background_color": "#0b1120",
+  "theme_color": "#4f46e5"
+}

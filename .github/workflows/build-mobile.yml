@@ -1,0 +1,71 @@
+name: Mobile & Desktop Native Builds
+
+on:
+  push:
+    branches: [main]
+    paths:
+      - 'crates/**'
+      - 'ui/**'
+      - 'apps/viewer-tauri/**'
+      - '.github/workflows/build-mobile.yml'
+  pull_request:
+    paths:
+      - 'crates/**'
+      - 'ui/**'
+      - 'apps/viewer-tauri/**'
+      - '.github/workflows/build-mobile.yml'
+  workflow_dispatch:
+
+jobs:
+  desktop-tauri-linux:
+    name: Tauri v2 Desktop Check (Linux)
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: dtolnay/rust-toolchain@stable
+      - name: Install WebKitGTK & Tauri Linux dependencies
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y libwebkit2gtk-4.1-dev libappindicator3-dev librsvg2-dev patchelf libssl-dev
+      - uses: Swatinem/rust-cache@v2
+        with:
+          workspaces: apps/viewer-tauri/src-tauri -> target
+      - name: Build Tauri v2 desktop binary
+        working-directory: apps/viewer-tauri/src-tauri
+        run: cargo build --release
+
+  android-apk:
+    name: Tauri v2 Android APK (aarch64)
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: '17'
+      - uses: dtolnay/rust-toolchain@stable
+        with:
+          targets: aarch64-linux-android
+      - uses: Swatinem/rust-cache@v2
+        with:
+          workspaces: apps/viewer-tauri/src-tauri -> target
+      - name: Setup Android NDK environment
+        run: |
+          NDK_PATH=$(ls -d "$ANDROID_HOME/ndk/"* | sort -V | tail -n 1)
+          echo "NDK_HOME=$NDK_PATH" >> "$GITHUB_ENV"
+          echo "ANDROID_NDK_HOME=$NDK_PATH" >> "$GITHUB_ENV"
+      - name: Install Tauri CLI v2
+        uses: taiki-e/install-action@v2
+        with:
+          tool: tauri-cli@2
+      - name: Initialize Android project & build debug APK (aarch64)
+        working-directory: apps/viewer-tauri/src-tauri
+        run: |
+          cargo tauri android init --ci
+          cargo tauri android build --apk --debug --target aarch64
+      - name: Upload Android APK artifact
+        uses: actions/upload-artifact@v4
+        with:
+          name: oru-viewer-android-aarch64-debug-apk
+          path: apps/viewer-tauri/src-tauri/gen/android/app/build/outputs/apk/**/*.apk
+          if-no-files-found: error

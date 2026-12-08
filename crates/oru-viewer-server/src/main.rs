@@ -4,14 +4,17 @@
 //! byte-range support, strict per-book CSP headers, an injected `window.oru` v1 capability bridge,
 //! sidecar state persistence, serverless `oru-feed.json` sync, and host-only BYOK AI translation.
 
-use axum::extract::{Path as AxumPath, State};
+use axum::extract::{DefaultBodyLimit, Path as AxumPath, State};
 use axum::http::{header, HeaderMap, HeaderValue, StatusCode};
 use axum::response::{IntoResponse, Response};
 use axum::routing::{get, post};
 use axum::{Json, Router};
+use base64::Engine;
 use clap::Parser;
-use oru_format::archive::parse_http_range_header;
-use oru_format::{build_book_csp, resolve_site_path, OruArchive};
+use oru_format::{
+    build_book_csp, inject_guest_bridge_html, parse_http_range_header, resolve_site_path,
+    OruArchive,
+};
 use oru_state::{StateStore, ViewerSettings};
 use oru_subscribe::sync_subscription;
 use oru_translate::{translate_passage, MemorySecretStore, SecretStore, TranslateRequest};
@@ -26,6 +29,7 @@ use tokio::sync::RwLock;
 const UI_INDEX_HTML: &str = include_str!("../../../ui/index.html");
 const UI_STYLES_CSS: &str = include_str!("../../../ui/styles.css");
 const UI_APP_JS: &str = include_str!("../../../ui/app.js");
+const UI_MANIFEST: &str = include_str!("../../../ui/manifest.webmanifest");
 
 #[derive(Parser)]
 #[command(
@@ -82,8 +86,13 @@ pub fn build_router(state: AppState) -> Router {
         .route("/", get(serve_ui_index))
         .route("/styles.css", get(serve_ui_css))
         .route("/app.js", get(serve_ui_js))
+        .route("/manifest.webmanifest", get(serve_ui_manifest))
         .route("/api/snapshot", get(api_snapshot))
         .route("/api/library/open", post(api_open_book))
+        .route(
+            "/api/library/import",
+            post(api_import_book).layer(DefaultBodyLimit::max(256 * 1024 * 1024)),
+        )
         .route("/api/books/{id}/manifest", get(api_book_manifest))
         .route("/api/books/{id}/kv/{key}", get(api_get_kv).put(api_set_kv).delete(api_delete_kv))
         .route("/api/books/{id}/progress", post(api_report_progress))
@@ -119,6 +128,13 @@ async fn serve_ui_js() -> impl IntoResponse {
     )
 }
 
+async fn serve_ui_manifest() -> impl IntoResponse {
+    (
+        [(header::CONTENT_TYPE, "application/manifest+json; charset=utf-8")],
+        UI_MANIFEST,
+    )
+}
+
 async fn api_snapshot(State(state): State<AppState>) -> impl IntoResponse {
     let guard = state.store.read().await;
     Json(guard.snapshot().clone())
@@ -135,6 +151,37 @@ async fn api_open_book(
 ) -> Response {
     let mut store = state.store.write().await;
     match store.register_book(&body.path, None) {
+        Ok(entry) => {
+            if let Ok(arc) = OruArchive::open(&entry.file_path) {
+                state.archives.write().await.insert(entry.id.clone(), arc);
+            }
+            (StatusCode::OK, Json(entry)).into_response()
+        }
+        Err(e) => (StatusCode::BAD_REQUEST, Json(json!({ "error": e.to_string() }))).into_response(),
+    }
+}
+
+#[derive(Deserialize)]
+struct ImportBookBody {
+    bytes_base64: String,
+}
+
+async fn api_import_book(
+    State(state): State<AppState>,
+    Json(body): Json<ImportBookBody>,
+) -> Response {
+    let bytes = match base64::engine::general_purpose::STANDARD.decode(&body.bytes_base64) {
+        Ok(b) => b,
+        Err(e) => {
+            return (
+                StatusCode::BAD_REQUEST,
+                Json(json!({ "error": format!("invalid base64: {e}") })),
+            )
+                .into_response()
+        }
+    };
+    let mut store = state.store.write().await;
+    match store.import_book_bytes(&state.books_dir, &bytes, None) {
         Ok(entry) => {
             if let Ok(arc) = OruArchive::open(&entry.file_path) {
                 state.archives.write().await.insert(entry.id.clone(), arc);
@@ -432,106 +479,16 @@ async fn serve_book_entry(
         if let Ok(val) = HeaderValue::from_str(&csp) {
             resp_headers.insert(header::CONTENT_SECURITY_POLICY, val);
         }
-        let html = inject_oru_bridge(
+        let html = inject_guest_bridge_html(
             &String::from_utf8_lossy(&payload.bytes),
-            &id,
-            &settings,
+            &settings.theme,
+            settings.typography_override,
+            settings.font_scale,
         );
         return (StatusCode::OK, resp_headers, html).into_response();
     }
 
     (StatusCode::OK, resp_headers, payload.bytes).into_response()
-}
-
-fn inject_oru_bridge(html: &str, book_id: &str, settings: &ViewerSettings) -> String {
-    let encoded_id = serde_json::to_string(book_id).unwrap_or_else(|_| "\"\"".into());
-    let initial_theme = serde_json::to_string(&settings.theme).unwrap_or_else(|_| "\"system\"".into());
-    let override_css = if settings.typography_override {
-        format!(
-            "<style id=\"oru-reader-override\">html {{ font-size: {}% !important; }}</style>",
-            settings.font_scale.clamp(80, 200)
-        )
-    } else {
-        String::new()
-    };
-
-    let bridge_script = format!(
-        r#"{override_css}<script>
-(() => {{
-  const BOOK_ID = {encoded_id};
-  const API = '/api/books/' + encodeURIComponent(BOOK_ID);
-  let theme = {initial_theme};
-  const themeListeners = new Set();
-  const resolveTheme = () => (theme === 'dark' || theme === 'light') ? theme : (matchMedia('(prefers-color-scheme: dark)').matches ? 'dark' : 'light');
-
-  window.addEventListener('message', (ev) => {{
-    if (ev.data && ev.data.type === 'oru:theme') {{
-      theme = ev.data.theme;
-      const r = resolveTheme();
-      themeListeners.forEach((fn) => {{ try {{ fn(r); }} catch {{}} }});
-    }}
-  }});
-
-  document.addEventListener('click', (ev) => {{
-    const a = ev.target && ev.target.closest ? ev.target.closest('a[href]') : null;
-    if (!a) return;
-    const href = a.getAttribute('href') || '';
-    if (/^https?:\/\//i.test(href)) {{
-      ev.preventDefault();
-      window.parent?.postMessage({{ type: 'oru:external-link', url: href }}, '*');
-    }}
-  }}, true);
-
-  document.addEventListener('mouseup', () => {{
-    const sel = String(window.getSelection?.() || '').trim();
-    if (sel.length > 0 && sel.length < 4000) {{
-      window.parent?.postMessage({{ type: 'oru:selection', text: sel }}, '*');
-    }}
-  }});
-
-  const bridge = Object.freeze({{
-    version: '1.0',
-    isViewer: true,
-    async getTheme() {{ return resolveTheme(); }},
-    onThemeChange(cb) {{ themeListeners.add(cb); return () => themeListeners.delete(cb); }},
-    async getState(key) {{
-      const r = await fetch(API + '/kv/' + encodeURIComponent(key));
-      if (!r.ok) return null;
-      const d = await r.json();
-      return d.value ?? null;
-    }},
-    async setState(key, value) {{
-      const r = await fetch(API + '/kv/' + encodeURIComponent(key), {{
-        method: 'PUT',
-        headers: {{ 'Content-Type': 'application/json' }},
-        body: JSON.stringify({{ value }}),
-      }});
-      if (!r.ok) throw new Error('oru.setState failed');
-    }},
-    async deleteState(key) {{
-      await fetch(API + '/kv/' + encodeURIComponent(key), {{ method: 'DELETE' }});
-    }},
-    async reportProgress(progress) {{
-      await fetch(API + '/progress', {{
-        method: 'POST',
-        headers: {{ 'Content-Type': 'application/json' }},
-        body: JSON.stringify(progress),
-      }});
-    }},
-  }});
-  Object.defineProperty(window, 'oru', {{ value: bridge, writable: false, configurable: false }});
-}})();
-</script>"#
-    );
-
-    if let Some(pos) = html.find("<head>") {
-        let idx = pos + "<head>".len();
-        format!("{}{bridge_script}{}", &html[..idx], &html[idx..])
-    } else if let Some(pos) = html.find("</head>") {
-        format!("{}{bridge_script}{}", &html[..pos], &html[pos..])
-    } else {
-        format!("{bridge_script}{html}")
-    }
 }
 
 #[tokio::main]

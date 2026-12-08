@@ -42,6 +42,7 @@ Activate the matching skill in `skills/` (auto-discovered via `.agents/skills.js
 - `skills/oru-reader-bridge-and-state/SKILL.md` — `window.oru` capability bridge, sidecar state persistence, highlights/notes, quiz/component state, and browser graceful degradation.
 - `skills/oru-byok-translation-and-rtl/SKILL.md` — Host-side BYOK LLM translation, keyring storage, bilingual/multilingual edition switching, and Persian/RTL typography.
 - `skills/oru-subscription-sync/SKILL.md` — `oru-feed.json` polling, proxy routing, `SHA-256` verification, and non-destructive book updates.
+- `skills/oru-mobile-packaging/SKILL.md` — Unified Tauri v2 Android & iOS mobile builds, path-prefixed `oru://` scheme handling, scoped-storage `.oru` import, and mobile CI.
 
 ## Cross-Repository Contract Synchronization
 

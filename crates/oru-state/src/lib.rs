@@ -236,6 +236,49 @@ impl StateStore {
         Ok(entry)
     }
 
+    /// Validates raw `.oru` bytes (e.g. imported from Android/iOS file pickers or browser upload),
+    /// writes them atomically into `books_dir`, and registers the book while preserving any
+    /// existing annotations/progress for the same `manifest.id`.
+    pub fn import_book_bytes(
+        &mut self,
+        books_dir: &Path,
+        bytes: &[u8],
+        subscription_url: Option<String>,
+    ) -> Result<LibraryEntry> {
+        std::fs::create_dir_all(books_dir)?;
+        let part = books_dir.join(format!(
+            "import-{}.oru.part",
+            Utc::now().timestamp_nanos_opt().unwrap_or(0)
+        ));
+        std::fs::write(&part, bytes)?;
+
+        let open_res = OruArchive::open(&part);
+        let archive = match open_res {
+            Ok(a) => a,
+            Err(e) => {
+                let _ = std::fs::remove_file(&part);
+                return Err(e.into());
+            }
+        };
+
+        let safe_id: String = archive
+            .manifest()
+            .id
+            .chars()
+            .map(|c| {
+                if c.is_ascii_alphanumeric() || c == '-' || c == '_' || c == '.' {
+                    c
+                } else {
+                    '_'
+                }
+            })
+            .collect();
+        let dest = books_dir.join(format!("{safe_id}.oru"));
+        drop(archive);
+        std::fs::rename(&part, &dest)?;
+        self.register_book(&dest, subscription_url)
+    }
+
     pub fn remove_book(&mut self, book_id: &str, clear_state: bool) -> Result<()> {
         self.snapshot.library.remove(book_id);
         if clear_state {

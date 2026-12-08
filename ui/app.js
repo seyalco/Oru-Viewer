@@ -5,14 +5,15 @@ const I18N = {
     tabReader: 'Reader',
     tabSubs: 'Subscriptions',
     tabSettings: 'Settings',
-    openOru: 'Open .oru',
+    importOru: '+ Import .oru',
+    openOru: 'Open Path',
     toc: 'TOC',
     notes: 'Notes',
     bookmarks: 'Bookmarks',
     aiTranslate: 'AI Translate',
     bookmark: '★ Bookmark',
     resetState: 'Reset State',
-    noBookOpen: 'Open any .oru book from the Library to begin reading.',
+    noBookOpen: 'Open or import any .oru book from the Library to begin reading.',
     saveNote: 'Save Note',
     translateNow: 'Translate',
     addSub: 'Serverless Subscriptions (oru-feed.json)',
@@ -35,14 +36,15 @@ const I18N = {
     tabReader: 'مطالعه',
     tabSubs: 'اشتراک‌ها',
     tabSettings: 'تنظیمات',
-    openOru: 'باز کردن .oru',
+    importOru: '+ افزودن .oru',
+    openOru: 'باز کردن مسیر',
     toc: 'فهرست',
     notes: 'یادداشت‌ها',
     bookmarks: 'نشانک‌ها',
     aiTranslate: 'ترجمه هوش مصنوعی',
     bookmark: '★ نشانک',
     resetState: 'بازنشانی وضعیت',
-    noBookOpen: 'برای شروع مطالعه، یک کتاب .oru را از کتابخانه باز کنید.',
+    noBookOpen: 'برای شروع مطالعه، یک کتاب .oru را از کتابخانه وارد یا باز کنید.',
     saveNote: 'ذخیره یادداشت',
     translateNow: 'ترجمه کن',
     addSub: 'لینک‌های اشتراک بدون سرور (oru-feed.json)',
@@ -61,16 +63,23 @@ const I18N = {
   },
 };
 
-const state = {
-  snapshot: null,
-  manifests: {},
-  openTabs: [],
-  activeBookId: null,
-  activeRoute: null,
-  uiLocale: 'en',
-};
+const isTauri = () => Boolean(window.__TAURI__ && window.__TAURI__.core && window.__TAURI__.core.invoke);
 
-async function api(path, opts = {}) {
+function bookAssetUrl(bookId, archivePath) {
+  const cleanPath = String(archivePath || '').replace(/^\/+/, '');
+  const encodedId = encodeURIComponent(bookId);
+  if (isTauri()) {
+    // Tauri v2 maps custom URI schemes to http://<scheme>.localhost on Android & Windows,
+    // and <scheme>://localhost on Linux, macOS, and iOS.
+    const ua = navigator.userAgent || '';
+    const usesHttpLocalhost = /Android|Windows/i.test(ua);
+    const origin = usesHttpLocalhost ? 'http://oru.localhost' : 'oru://localhost';
+    return `${origin}/${encodedId}/${cleanPath}`;
+  }
+  return `/books/${encodedId}/${cleanPath}`;
+}
+
+async function httpJson(path, opts = {}) {
   const res = await fetch(path, {
     headers: { 'Content-Type': 'application/json', ...(opts.headers || {}) },
     ...opts,
@@ -81,6 +90,114 @@ async function api(path, opts = {}) {
   if (!res.ok) throw new Error((data && data.error) || data || `HTTP ${res.status}`);
   return data;
 }
+
+const transport = {
+  async snapshot() {
+    if (isTauri()) return window.__TAURI__.core.invoke('cmd_snapshot');
+    return httpJson('/api/snapshot');
+  },
+  async openBook(path) {
+    if (isTauri()) return window.__TAURI__.core.invoke('cmd_open_book', { path });
+    return httpJson('/api/library/open', { method: 'POST', body: JSON.stringify({ path }) });
+  },
+  async importBookBytes(bytesBase64) {
+    if (isTauri()) return window.__TAURI__.core.invoke('cmd_import_book_bytes', { bytesBase64 });
+    return httpJson('/api/library/import', { method: 'POST', body: JSON.stringify({ bytes_base64: bytesBase64 }) });
+  },
+  async bookManifest(bookId) {
+    if (isTauri()) return window.__TAURI__.core.invoke('cmd_book_manifest', { bookId });
+    return httpJson(`/api/books/${encodeURIComponent(bookId)}/manifest`);
+  },
+  async getKv(bookId, key) {
+    if (isTauri()) return window.__TAURI__.core.invoke('cmd_get_kv', { bookId, key });
+    const d = await httpJson(`/api/books/${encodeURIComponent(bookId)}/kv/${encodeURIComponent(key)}`);
+    return d?.value ?? null;
+  },
+  async setKv(bookId, key, value) {
+    if (isTauri()) return window.__TAURI__.core.invoke('cmd_set_kv', { bookId, key, value });
+    return httpJson(`/api/books/${encodeURIComponent(bookId)}/kv/${encodeURIComponent(key)}`, {
+      method: 'PUT',
+      body: JSON.stringify({ value }),
+    });
+  },
+  async deleteKv(bookId, key) {
+    if (isTauri()) return window.__TAURI__.core.invoke('cmd_delete_kv', { bookId, key });
+    return httpJson(`/api/books/${encodeURIComponent(bookId)}/kv/${encodeURIComponent(key)}`, { method: 'DELETE' });
+  },
+  async reportProgress(bookId, progress) {
+    const route = progress?.route || state.activeRoute || '';
+    const percent = typeof progress?.percent === 'number' ? progress.percent : null;
+    const anchor = typeof progress?.anchor === 'string' ? progress.anchor : null;
+    if (isTauri()) {
+      return window.__TAURI__.core.invoke('cmd_report_progress', { bookId, route, percent, anchor });
+    }
+    return httpJson(`/api/books/${encodeURIComponent(bookId)}/progress`, {
+      method: 'POST',
+      body: JSON.stringify({ route, percent, anchor }),
+    });
+  },
+  async addAnnotation(bookId, route, quote, note, color) {
+    if (isTauri()) {
+      return window.__TAURI__.core.invoke('cmd_add_annotation', { bookId, route, quote, note, color });
+    }
+    return httpJson(`/api/books/${encodeURIComponent(bookId)}/annotations`, {
+      method: 'POST',
+      body: JSON.stringify({ route, quote, note, color }),
+    });
+  },
+  async addBookmark(bookId, route, title) {
+    if (isTauri()) return window.__TAURI__.core.invoke('cmd_add_bookmark', { bookId, route, title });
+    return httpJson(`/api/books/${encodeURIComponent(bookId)}/bookmarks`, {
+      method: 'POST',
+      body: JSON.stringify({ route, title }),
+    });
+  },
+  async resetBook(bookId, keepNotes) {
+    if (isTauri()) return window.__TAURI__.core.invoke('cmd_reset_book', { bookId, keepNotes });
+    return httpJson(`/api/books/${encodeURIComponent(bookId)}/reset`, {
+      method: 'POST',
+      body: JSON.stringify({ keep_notes: keepNotes }),
+    });
+  },
+  async syncSubscription(url) {
+    if (isTauri()) return window.__TAURI__.core.invoke('cmd_sync_subscription', { url });
+    return httpJson('/api/subscriptions/sync', { method: 'POST', body: JSON.stringify({ url }) });
+  },
+  async translate(req) {
+    if (isTauri()) return window.__TAURI__.core.invoke('cmd_translate', { req });
+    return httpJson('/api/translate', { method: 'POST', body: JSON.stringify(req) });
+  },
+  async updateSettings(settings, apiKey = null) {
+    if (isTauri()) return window.__TAURI__.core.invoke('cmd_update_settings', { settings, apiKey });
+    return httpJson('/api/settings', {
+      method: 'POST',
+      body: JSON.stringify({ settings, api_key: apiKey }),
+    });
+  },
+  async exportBackup() {
+    if (isTauri()) {
+      const jsonStr = await window.__TAURI__.core.invoke('cmd_export_backup');
+      const blob = new Blob([jsonStr], { type: 'application/json' });
+      const url = URL.createObjectURL(blob);
+      const a = document.createElement('a');
+      a.href = url;
+      a.download = 'oru-state-backup.json';
+      a.click();
+      setTimeout(() => URL.revokeObjectURL(url), 1000);
+      return;
+    }
+    window.location.href = '/api/backup/export';
+  },
+};
+
+const state = {
+  snapshot: null,
+  manifests: {},
+  openTabs: [],
+  activeBookId: null,
+  activeRoute: null,
+  uiLocale: 'en',
+};
 
 function applyUiLocale(locale) {
   state.uiLocale = locale === 'fa' ? 'fa' : 'en';
@@ -117,7 +234,7 @@ function switchView(name) {
 }
 
 async function refreshSnapshot() {
-  state.snapshot = await api('/api/snapshot');
+  state.snapshot = await transport.snapshot();
   const s = state.snapshot.settings;
   applyTheme(s.theme);
   applyUiLocale(s.ui_locale || 'en');
@@ -141,7 +258,7 @@ function renderLibrary() {
   });
 
   if (books.length === 0) {
-    grid.innerHTML = `<div class="empty-state"><p>No .oru books loaded yet. Open a local .oru file or subscribe to an oru-feed.json URL.</p></div>`;
+    grid.innerHTML = `<div class="empty-state"><p>No .oru books loaded yet. Tap "+ Import .oru" or subscribe to an oru-feed.json URL.</p></div>`;
     return;
   }
 
@@ -150,7 +267,7 @@ function renderLibrary() {
     const card = document.createElement('article');
     card.className = 'book-card';
     const coverHtml = book.cover
-      ? `<img class="book-cover" src="/books/${encodeURIComponent(book.id)}/${book.cover}" alt="${book.title}" />`
+      ? `<img class="book-cover" src="${bookAssetUrl(book.id, book.cover)}" alt="${escapeHtml(book.title)}" />`
       : `<div class="book-cover">.oru</div>`;
     const progress = state.snapshot.books?.[book.id]?.progress?.percent;
     const progText = typeof progress === 'number' ? ` · ${Math.round(progress)}%` : '';
@@ -169,7 +286,7 @@ function renderLibrary() {
 
 async function openBookInTab(bookId, customRoute = null) {
   if (!state.manifests[bookId]) {
-    state.manifests[bookId] = await api(`/api/books/${encodeURIComponent(bookId)}/manifest`);
+    state.manifests[bookId] = await transport.bookManifest(bookId);
   }
   const manifest = state.manifests[bookId];
   const savedRoute = state.snapshot.books?.[bookId]?.progress?.route;
@@ -192,8 +309,8 @@ function loadFrame(bookId, archivePath) {
   const empty = document.getElementById('readerEmpty');
   empty.hidden = true;
   frame.hidden = false;
-  const normalized = archivePath.replace(/^\/+/, '');
-  frame.src = `/books/${encodeURIComponent(bookId)}/${normalized}`;
+  const normalized = String(archivePath || '').replace(/^\/+/, '');
+  frame.src = bookAssetUrl(bookId, normalized);
   state.activeRoute = normalized;
 }
 
@@ -232,7 +349,6 @@ function renderBookPanels() {
   const manifest = state.manifests[bookId];
   if (!manifest) return;
 
-  // Native multi-edition locale switcher
   const localeSelect = document.getElementById('localeSelect');
   const localeEntries = Object.entries(manifest.locales || {});
   if (localeEntries.length > 1) {
@@ -246,7 +362,6 @@ function renderBookPanels() {
     localeSelect.hidden = true;
   }
 
-  // TOC drawer
   const tocList = document.getElementById('tocList');
   tocList.innerHTML = '';
   const items = manifest.toc || [];
@@ -258,12 +373,14 @@ function renderBookPanels() {
       btn.type = 'button';
       btn.className = 'toc-item';
       btn.textContent = item.title;
-      btn.addEventListener('click', () => loadFrame(bookId, item.path));
+      btn.addEventListener('click', () => {
+        loadFrame(bookId, item.path);
+        if (window.innerWidth <= 768) document.getElementById('tocDrawer').hidden = true;
+      });
       tocList.appendChild(btn);
     }
   }
 
-  // Bookmarks & Notes
   const bstate = state.snapshot.books?.[bookId] || { bookmarks: [], annotations: [] };
   const bmList = document.getElementById('bookmarksList');
   bmList.innerHTML = bstate.bookmarks.length
@@ -314,16 +431,13 @@ async function triggerSync(url) {
   status.hidden = false;
   status.textContent = 'Syncing subscription...';
   try {
-    const res = await api('/api/subscriptions/sync', {
-      method: 'POST',
-      body: JSON.stringify({ url }),
-    });
+    const res = await transport.syncSubscription(url);
     status.textContent = res.not_modified
       ? 'Feed up to date (304 Not Modified).'
       : `Synced "${res.feed_title || url}": ${res.updated_books.length} updated, ${res.skipped_books.length} unchanged.`;
     await refreshSnapshot();
   } catch (err) {
-    status.textContent = `Sync failed: ${err.message}`;
+    status.textContent = `Sync failed: ${err.message || err}`;
   }
 }
 
@@ -350,21 +464,56 @@ function escapeHtml(str) {
     .replaceAll('"', '&quot;');
 }
 
-// Listen for host-guest bridge external link requests from the book iframe.
-window.addEventListener('message', (ev) => {
-  if (!ev.data || typeof ev.data !== 'object') return;
-  if (ev.data.type === 'oru:external-link' && typeof ev.data.url === 'string') {
+function arrayBufferToBase64(buffer) {
+  const bytes = new Uint8Array(buffer);
+  const chunkSize = 0x8000;
+  let binary = '';
+  for (let i = 0; i < bytes.length; i += chunkSize) {
+    binary += String.fromCharCode(...bytes.subarray(i, i + chunkSize));
+  }
+  return btoa(binary);
+}
+
+// Strict host-guest postMessage RPC dispatcher (works identically across Android, iOS, Desktop, and Browser).
+window.addEventListener('message', async (ev) => {
+  const frame = document.getElementById('bookFrame');
+  if (!frame || ev.source !== frame.contentWindow) return;
+  const msg = ev.data;
+  if (!msg || typeof msg !== 'object') return;
+
+  if (msg.type === 'oru:external-link' && typeof msg.url === 'string') {
     const dlg = document.getElementById('linkGuardDialog');
-    document.getElementById('linkGuardUrl').textContent = ev.data.url;
-    document.getElementById('linkGuardProceed').href = ev.data.url;
+    document.getElementById('linkGuardUrl').textContent = msg.url;
+    document.getElementById('linkGuardProceed').href = msg.url;
     dlg.showModal();
-  } else if (ev.data.type === 'oru:selection' && typeof ev.data.text === 'string') {
-    document.getElementById('translateInput').value = ev.data.text;
-    document.getElementById('noteQuote').value = ev.data.text;
+  } else if (msg.type === 'oru:selection' && typeof msg.text === 'string') {
+    document.getElementById('translateInput').value = msg.text;
+    document.getElementById('noteQuote').value = msg.text;
+  } else if (msg.type === 'oru:rpc' && typeof msg.id === 'string') {
+    const bookId = state.activeBookId;
+    const reply = (payload) => frame.contentWindow?.postMessage({ type: 'oru:rpc-result', id: msg.id, ...payload }, '*');
+    if (!bookId) return reply({ error: 'no active book' });
+    try {
+      let result = null;
+      if (msg.method === 'getState') {
+        result = await transport.getKv(bookId, String(msg.params?.key || ''));
+      } else if (msg.method === 'setState') {
+        await transport.setKv(bookId, String(msg.params?.key || ''), msg.params?.value ?? null);
+      } else if (msg.method === 'deleteState') {
+        await transport.deleteKv(bookId, String(msg.params?.key || ''));
+      } else if (msg.method === 'reportProgress') {
+        await transport.reportProgress(bookId, msg.params || {});
+      } else {
+        throw new Error(`unknown method: ${msg.method}`);
+      }
+      reply({ result });
+    } catch (err) {
+      reply({ error: err?.message || String(err) });
+    }
   }
 });
 
-// Wire UI event handlers
+// Wire UI controls
 document.querySelectorAll('.tab-btn').forEach((btn) => {
   btn.addEventListener('click', () => switchView(btn.dataset.view));
 });
@@ -374,10 +523,7 @@ document.getElementById('uiLangToggle').addEventListener('click', async () => {
   applyUiLocale(next);
   if (state.snapshot) {
     state.snapshot.settings.ui_locale = next;
-    await api('/api/settings', {
-      method: 'POST',
-      body: JSON.stringify({ settings: state.snapshot.settings }),
-    });
+    await transport.updateSettings(state.snapshot.settings);
   }
 });
 
@@ -386,28 +532,39 @@ document.getElementById('themeToggle').addEventListener('click', async () => {
   applyTheme(next);
   if (state.snapshot) {
     state.snapshot.settings.theme = next;
-    await api('/api/settings', {
-      method: 'POST',
-      body: JSON.stringify({ settings: state.snapshot.settings }),
-    });
+    await transport.updateSettings(state.snapshot.settings);
   }
 });
 
 document.getElementById('librarySearch').addEventListener('input', renderLibrary);
 
+// Native mobile/desktop file picker import (.oru)
+document.getElementById('importFileInput').addEventListener('change', async (ev) => {
+  const file = ev.target.files?.[0];
+  if (!file) return;
+  try {
+    const buf = await file.arrayBuffer();
+    const b64 = arrayBufferToBase64(buf);
+    const lib = await transport.importBookBytes(b64);
+    await refreshSnapshot();
+    await openBookInTab(lib.id);
+  } catch (err) {
+    alert(`Failed to import .oru: ${err.message || err}`);
+  } finally {
+    ev.target.value = '';
+  }
+});
+
 document.getElementById('openBookBtn').addEventListener('click', async () => {
   const filePath = document.getElementById('openPathInput').value.trim();
   if (!filePath) return;
   try {
-    const lib = await api('/api/library/open', {
-      method: 'POST',
-      body: JSON.stringify({ path: filePath }),
-    });
+    const lib = await transport.openBook(filePath);
     document.getElementById('openPathInput').value = '';
     await refreshSnapshot();
     await openBookInTab(lib.id);
   } catch (err) {
-    alert(`Failed to open .oru: ${err.message}`);
+    alert(`Failed to open .oru: ${err.message || err}`);
   }
 });
 
@@ -434,10 +591,7 @@ document.querySelectorAll('.close-drawer').forEach((b) => {
 
 document.getElementById('bookmarkBtn').addEventListener('click', async () => {
   if (!state.activeBookId || !state.activeRoute) return;
-  await api(`/api/books/${encodeURIComponent(state.activeBookId)}/bookmarks`, {
-    method: 'POST',
-    body: JSON.stringify({ route: state.activeRoute, title: state.activeRoute }),
-  });
+  await transport.addBookmark(state.activeBookId, state.activeRoute, state.activeRoute);
   await refreshSnapshot();
 });
 
@@ -447,10 +601,7 @@ document.getElementById('noteForm').addEventListener('submit', async (e) => {
   const note = document.getElementById('noteText').value.trim();
   if (!note) return;
   const quote = document.getElementById('noteQuote').value.trim();
-  await api(`/api/books/${encodeURIComponent(state.activeBookId)}/annotations`, {
-    method: 'POST',
-    body: JSON.stringify({ route: state.activeRoute || '', quote, note, color: 'indigo' }),
-  });
+  await transport.addAnnotation(state.activeBookId, state.activeRoute || '', quote, note, 'indigo');
   document.getElementById('noteText').value = '';
   document.getElementById('noteQuote').value = '';
   await refreshSnapshot();
@@ -459,10 +610,7 @@ document.getElementById('noteForm').addEventListener('submit', async (e) => {
 document.getElementById('resetStateBtn').addEventListener('click', async () => {
   if (!state.activeBookId) return;
   if (!confirm('Reset reading progress and interactive quiz state? Personal notes will be preserved.')) return;
-  await api(`/api/books/${encodeURIComponent(state.activeBookId)}/reset`, {
-    method: 'POST',
-    body: JSON.stringify({ keep_notes: true }),
-  });
+  await transport.resetBook(state.activeBookId, true);
   await refreshSnapshot();
   loadFrame(state.activeBookId, state.activeRoute);
 });
@@ -483,18 +631,15 @@ document.getElementById('translateForm').addEventListener('submit', async (e) =>
   const out = document.getElementById('translateOutput');
   out.textContent = 'Translating...';
   try {
-    const res = await api('/api/translate', {
-      method: 'POST',
-      body: JSON.stringify({
-        book_id: state.activeBookId || 'global',
-        text,
-        target_lang: targetLang || null,
-      }),
+    const res = await transport.translate({
+      book_id: state.activeBookId || 'global',
+      text,
+      target_lang: targetLang || null,
     });
     out.dir = res.dir || 'auto';
     out.textContent = res.translated_text + (res.from_cache ? '\n\n(cached)' : '');
   } catch (err) {
-    out.textContent = `Error: ${err.message}`;
+    out.textContent = `Error: ${err.message || err}`;
   }
 });
 
@@ -523,10 +668,7 @@ document.getElementById('settingsForm').addEventListener('submit', async (e) => 
     ai_cache_translations: document.getElementById('setAiCache').checked,
   };
   const apiKey = document.getElementById('setAiKey').value.trim();
-  await api('/api/settings', {
-    method: 'POST',
-    body: JSON.stringify({ settings, api_key: apiKey || null }),
-  });
+  await transport.updateSettings(settings, apiKey || null);
   document.getElementById('setAiKey').value = '';
   const banner = document.getElementById('settingsStatus');
   banner.hidden = false;
@@ -535,7 +677,7 @@ document.getElementById('settingsForm').addEventListener('submit', async (e) => 
 });
 
 document.getElementById('exportBackupBtn').addEventListener('click', () => {
-  window.location.href = '/api/backup/export';
+  transport.exportBackup();
 });
 
 document.getElementById('linkGuardCancel').addEventListener('click', () => {
