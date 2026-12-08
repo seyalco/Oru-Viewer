@@ -1,0 +1,17 @@
+[package]
+name = "oru-state"
+description = "Immutable-book sidecar state store for Oru Viewer: library catalog, reading progress, highlights, notes, window.oru KV state, and portable JSON backup."
+version.workspace = true
+edition.workspace = true
+license.workspace = true
+repository.workspace = true
+
+[dependencies]
+oru-format.workspace = true
+serde.workspace = true
+serde_json.workspace = true
+thiserror.workspace = true
+chrono.workspace = true
+
+[dev-dependencies]
+tempfile.workspace = true

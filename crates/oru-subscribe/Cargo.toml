@@ -1,0 +1,23 @@
+[package]
+name = "oru-subscribe"
+description = "Serverless oru-feed.json subscription poller with proxy routing, ETag caching, SHA-256 verification, and atomic .oru updates."
+version.workspace = true
+edition.workspace = true
+license.workspace = true
+repository.workspace = true
+
+[dependencies]
+oru-format.workspace = true
+oru-state.workspace = true
+serde.workspace = true
+serde_json.workspace = true
+thiserror.workspace = true
+sha2.workspace = true
+hex.workspace = true
+reqwest.workspace = true
+chrono.workspace = true
+
+[dev-dependencies]
+tokio.workspace = true
+tempfile.workspace = true
+zip.workspace = true

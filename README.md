@@ -57,6 +57,32 @@ flowchart LR
 
 ---
 
+## Quick Start (v0.1)
+
+### Prerequisites
+- **Rust 1.85+** (Cargo)
+
+### Run the Zero-Extract Local Reader Immediately
+
+```bash
+# Launch Oru Viewer on http://127.0.0.1:3340 (optionally passing one or more .oru files)
+cargo run -p oru-viewer-server -- /path/to/welcome-to-oru.oru
+```
+
+Open `http://127.0.0.1:3340` in any desktop or mobile browser on your machine to experience:
+- Zero-extraction `HTTP 206` byte-range streaming directly from immutable `.oru` archives
+- Strict per-book Content Security Policy (CSP) & external link preview confirmation
+- Live `window.oru` v1 capability bridge (persistent quiz answers, reading progress, and 1-click Reset State)
+- Multi-tab reading, TOC drawer, native bilingual locale switcher, bookmarks & margin notes
+- Serverless `oru-feed.json` subscription syncing (with optional HTTP/SOCKS5 proxy)
+- Host-side BYOK AI translation (OpenAI-compatible / Ollama, Gemini, Anthropic)
+
+### Native Desktop & Mobile Wrapper (`apps/viewer-tauri`)
+
+The Tauri v2 wrapper in `apps/viewer-tauri/src-tauri` shares the exact same Rust crates (`oru-format`, `oru-state`, `oru-subscribe`, `oru-translate`) and unified responsive `ui/` with a native `oru://` custom URI scheme handler for Linux, Windows, macOS, Android, and iOS builds.
+
+---
+
 ## Repository Documentation Map
 
 | Document | Purpose |

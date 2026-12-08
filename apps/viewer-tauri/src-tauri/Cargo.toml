@@ -1,0 +1,23 @@
+[package]
+name = "oru-viewer-tauri"
+version = "0.1.0"
+edition = "2021"
+license = "Apache-2.0"
+description = "Cross-platform Tauri v2 desktop & mobile wrapper for Oru Viewer (Linux, Windows, macOS, Android, iOS)."
+
+[lib]
+name = "oru_viewer_tauri_lib"
+crate-type = ["staticlib", "cdylib", "rlib"]
+
+[build-dependencies]
+tauri-build = { version = "2", features = [] }
+
+[dependencies]
+oru-format = { path = "../../../crates/oru-format" }
+oru-state = { path = "../../../crates/oru-state" }
+oru-subscribe = { path = "../../../crates/oru-subscribe" }
+oru-translate = { path = "../../../crates/oru-translate" }
+serde = { version = "1", features = ["derive"] }
+serde_json = "1"
+tauri = { version = "2", features = [] }
+dirs = "6"

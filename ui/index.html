@@ -1,0 +1,216 @@
+<!doctype html>
+<html lang="en" dir="ltr">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1" />
+    <title>Oru Viewer — Interactive Astro Books</title>
+    <link rel="stylesheet" href="/styles.css" />
+  </head>
+  <body>
+    <div id="app" class="app-shell">
+      <header class="shell-header">
+        <div class="brand">
+          <span class="brand-badge">.oru</span>
+          <strong data-i18n="appTitle">Oru Viewer</strong>
+        </div>
+
+        <nav class="main-tabs" role="tablist">
+          <button class="tab-btn active" data-view="library" role="tab" data-i18n="tabLibrary">Library</button>
+          <button class="tab-btn" data-view="reader" role="tab" data-i18n="tabReader">Reader</button>
+          <button class="tab-btn" data-view="subscriptions" role="tab" data-i18n="tabSubs">Subscriptions</button>
+          <button class="tab-btn" data-view="settings" role="tab" data-i18n="tabSettings">Settings</button>
+        </nav>
+
+        <div class="header-actions">
+          <button id="uiLangToggle" class="ghost-btn" type="button" title="Switch UI Language (EN / FA)">FA / EN</button>
+          <button id="themeToggle" class="ghost-btn" type="button" title="Toggle Theme">◐</button>
+        </div>
+      </header>
+
+      <!-- LIBRARY VIEW -->
+      <section id="view-library" class="view active">
+        <div class="toolbar">
+          <input id="librarySearch" class="search-input" type="search" placeholder="Search books..." />
+          <div class="toolbar-group">
+            <input id="openPathInput" class="path-input" type="text" placeholder="/path/to/book.oru" />
+            <button id="openBookBtn" class="primary-btn" type="button" data-i18n="openOru">Open .oru</button>
+          </div>
+        </div>
+        <div id="libraryGrid" class="library-grid"></div>
+      </section>
+
+      <!-- READER VIEW -->
+      <section id="view-reader" class="view reader-view">
+        <div class="reader-tabbar" id="readerTabs"></div>
+        <div class="reader-controls">
+          <div class="reader-controls-group">
+            <button id="toggleTocBtn" class="ghost-btn" type="button" data-i18n="toc">TOC</button>
+            <select id="localeSelect" class="compact-select" hidden></select>
+            <button id="toggleNotesBtn" class="ghost-btn" type="button" data-i18n="notes">Notes</button>
+            <button id="toggleTranslateBtn" class="ghost-btn" type="button" data-i18n="aiTranslate">AI Translate</button>
+          </div>
+          <div class="reader-controls-group">
+            <button id="bookmarkBtn" class="ghost-btn" type="button" data-i18n="bookmark">★ Bookmark</button>
+            <button id="resetStateBtn" class="ghost-btn danger-text" type="button" data-i18n="resetState">Reset State</button>
+            <button id="fullscreenBtn" class="ghost-btn" type="button" title="Distraction-Free Fullscreen">⛶</button>
+          </div>
+        </div>
+
+        <div class="reader-stage">
+          <aside id="tocDrawer" class="side-drawer" hidden>
+            <div class="drawer-head">
+              <strong data-i18n="toc">Table of Contents</strong>
+              <button class="ghost-btn close-drawer" data-target="tocDrawer" type="button">✕</button>
+            </div>
+            <div id="tocList" class="drawer-body"></div>
+          </aside>
+
+          <div class="reader-frame-wrap">
+            <div id="readerEmpty" class="empty-state">
+              <p data-i18n="noBookOpen">Open any .oru book from the Library to begin reading.</p>
+            </div>
+            <iframe
+              id="bookFrame"
+              class="book-frame"
+              sandbox="allow-scripts allow-same-origin allow-forms"
+              hidden
+            ></iframe>
+          </div>
+
+          <aside id="notesDrawer" class="side-drawer" hidden>
+            <div class="drawer-head">
+              <strong data-i18n="notes">Bookmarks &amp; Notes</strong>
+              <button class="ghost-btn close-drawer" data-target="notesDrawer" type="button">✕</button>
+            </div>
+            <div class="drawer-body">
+              <form id="noteForm" class="stack-form">
+                <input id="noteQuote" type="text" placeholder="Selected quote (optional)" />
+                <textarea id="noteText" rows="3" placeholder="Write a personal note..."></textarea>
+                <button class="primary-btn" type="submit" data-i18n="saveNote">Save Note</button>
+              </form>
+              <h4 data-i18n="bookmarks">Bookmarks</h4>
+              <ul id="bookmarksList" class="compact-list"></ul>
+              <h4 data-i18n="notes">Notes</h4>
+              <ul id="notesList" class="compact-list"></ul>
+            </div>
+          </aside>
+
+          <aside id="translateDrawer" class="side-drawer" hidden>
+            <div class="drawer-head">
+              <strong data-i18n="aiTranslate">BYOK AI Translator</strong>
+              <button class="ghost-btn close-drawer" data-target="translateDrawer" type="button">✕</button>
+            </div>
+            <div class="drawer-body">
+              <form id="translateForm" class="stack-form">
+                <textarea id="translateInput" rows="4" placeholder="Paste or select text from the book..."></textarea>
+                <input id="translateTargetLang" type="text" placeholder="Target language (e.g. Persian, English)" />
+                <button class="primary-btn" type="submit" data-i18n="translateNow">Translate</button>
+              </form>
+              <div id="translateOutput" class="translate-output" dir="auto"></div>
+            </div>
+          </aside>
+        </div>
+      </section>
+
+      <!-- SUBSCRIPTIONS VIEW -->
+      <section id="view-subscriptions" class="view">
+        <div class="panel">
+          <h2 data-i18n="addSub">Serverless Subscriptions (oru-feed.json)</h2>
+          <p class="muted" data-i18n="subHint">Subscribe directly to any static oru-feed.json URL. Updates are verified with SHA-256 while preserving your highlights and reading position.</p>
+          <form id="subForm" class="toolbar-group">
+            <input id="subUrlInput" class="path-input" type="url" required placeholder="https://example.org/oru-feed.json" />
+            <button class="primary-btn" type="submit" data-i18n="syncFeed">Subscribe &amp; Sync</button>
+          </form>
+          <div id="subStatus" class="status-banner" hidden></div>
+          <div id="subscriptionsList" class="subs-list"></div>
+        </div>
+      </section>
+
+      <!-- SETTINGS VIEW -->
+      <section id="view-settings" class="view">
+        <form id="settingsForm" class="panel settings-grid">
+          <h2 data-i18n="appearance">Appearance &amp; Reading Comfort</h2>
+          <label>
+            <span data-i18n="themeLabel">Theme</span>
+            <select id="setTheme">
+              <option value="system">System</option>
+              <option value="light">Light</option>
+              <option value="dark">Dark</option>
+            </select>
+          </label>
+          <label>
+            <span data-i18n="fontScale">Font Scale (%)</span>
+            <input id="setFontScale" type="number" min="80" max="200" step="5" />
+          </label>
+          <label class="checkbox-row">
+            <input id="setTypoOverride" type="checkbox" />
+            <span data-i18n="typoOverride">Enable Reader Typography Override</span>
+          </label>
+          <label class="checkbox-row">
+            <input id="setEink" type="checkbox" />
+            <span data-i18n="einkMode">E-Ink / Low-Motion Mode</span>
+          </label>
+          <label class="checkbox-row">
+            <input id="setEmbeds" type="checkbox" />
+            <span data-i18n="allowEmbeds">Allow declared external embeds (e.g. YouTube in manifest.permissions.network)</span>
+          </label>
+
+          <h2 data-i18n="aiSettings">BYOK AI Translation (Host-Only Keyring)</h2>
+          <label>
+            <span>Provider</span>
+            <select id="setAiProvider">
+              <option value="openai-compatible">OpenAI-Compatible / Ollama / OpenRouter</option>
+              <option value="gemini">Google Gemini</option>
+              <option value="anthropic">Anthropic Claude</option>
+            </select>
+          </label>
+          <label>
+            <span>Base URL</span>
+            <input id="setAiBaseUrl" type="text" placeholder="https://api.openai.com/v1 or http://127.0.0.1:11434/v1" />
+          </label>
+          <label>
+            <span>Model</span>
+            <input id="setAiModel" type="text" placeholder="gpt-4o-mini / gemini-2.5-flash / llama3.2" />
+          </label>
+          <label>
+            <span>Default Target Language</span>
+            <input id="setAiTargetLang" type="text" placeholder="Persian" />
+          </label>
+          <label>
+            <span>API Key (stored strictly on Rust host, never exposed to books)</span>
+            <input id="setAiKey" type="password" placeholder="Leave blank to keep existing key" />
+          </label>
+          <label class="checkbox-row">
+            <input id="setAiCache" type="checkbox" />
+            <span>Cache translations locally to avoid duplicate API calls</span>
+          </label>
+
+          <h2 data-i18n="networkSettings">Network &amp; Proxy</h2>
+          <label>
+            <span>HTTP / SOCKS5 Proxy URL (optional)</span>
+            <input id="setProxy" type="text" placeholder="socks5h://127.0.0.1:10808" />
+          </label>
+
+          <div class="toolbar-group">
+            <button class="primary-btn" type="submit" data-i18n="saveSettings">Save Settings</button>
+            <button id="exportBackupBtn" class="ghost-btn" type="button" data-i18n="exportBackup">Export State Backup (JSON)</button>
+          </div>
+          <div id="settingsStatus" class="status-banner" hidden></div>
+        </form>
+      </section>
+    </div>
+
+    <!-- EXTERNAL LINK GUARD MODAL -->
+    <dialog id="linkGuardDialog" class="guard-dialog">
+      <h3>External Link Confirmation</h3>
+      <p class="muted">This book wants to open an external web address:</p>
+      <code id="linkGuardUrl" dir="ltr"></code>
+      <div class="toolbar-group" style="margin-block-start:1rem;">
+        <button id="linkGuardCancel" class="ghost-btn" type="button">Cancel</button>
+        <a id="linkGuardProceed" class="primary-btn" target="_blank" rel="noopener noreferrer">Open in Browser</a>
+      </div>
+    </dialog>
+
+    <script type="module" src="/app.js"></script>
+  </body>
+</html>

@@ -1,0 +1,19 @@
+[package]
+name = "oru-translate"
+description = "Host-only BYOK AI translation adapter (OpenAI-compatible / Ollama, Gemini, Anthropic) with isolated credential storage and sidecar caching."
+version.workspace = true
+edition.workspace = true
+license.workspace = true
+repository.workspace = true
+
+[dependencies]
+oru-format.workspace = true
+oru-state.workspace = true
+serde.workspace = true
+serde_json.workspace = true
+thiserror.workspace = true
+reqwest.workspace = true
+
+[dev-dependencies]
+tokio.workspace = true
+tempfile.workspace = true
