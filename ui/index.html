@@ -51,6 +51,7 @@
             <select id="localeSelect" class="compact-select" hidden></select>
             <button id="toggleNotesBtn" class="ghost-btn" type="button" data-i18n="notes">Notes</button>
             <button id="toggleTranslateBtn" class="ghost-btn" type="button" data-i18n="aiTranslate">AI Translate</button>
+            <button id="toggleOmittedBtn" class="ghost-btn" type="button" hidden>⬇ Skipped Media (0)</button>
           </div>
           <div class="reader-controls-group">
             <button id="bookmarkBtn" class="ghost-btn" type="button" data-i18n="bookmark">★ Bookmark</button>
@@ -112,18 +113,30 @@
               <div id="translateOutput" class="translate-output" dir="auto"></div>
             </div>
           </aside>
+
+          <aside id="omittedDrawer" class="side-drawer" hidden>
+            <div class="drawer-head">
+              <strong>Skipped Media (On-Demand)</strong>
+              <button class="ghost-btn close-drawer" data-target="omittedDrawer" type="button">✕</button>
+            </div>
+            <div class="drawer-body">
+              <p class="muted">These files were skipped by your Sync Filter to save bandwidth. Click Download to fetch any individual file on demand.</p>
+              <ul id="omittedList" class="compact-list"></ul>
+            </div>
+          </aside>
         </div>
       </section>
 
       <!-- SUBSCRIPTIONS VIEW -->
       <section id="view-subscriptions" class="view">
         <div class="panel">
-          <h2 data-i18n="addSub">Serverless Subscriptions (oru-feed.json)</h2>
-          <p class="muted" data-i18n="subHint">Subscribe directly to any static oru-feed.json URL. Updates are verified with SHA-256 while preserving your highlights and reading position.</p>
+          <h2 data-i18n="addSub">Delta Subscriptions (oru-feed.json or Direct .oru)</h2>
+          <p class="muted" data-i18n="subHint">Paste any static oru-feed.json URL or direct .oru share link (Dropbox, Google Drive, GitHub, Cloudflare R2, S3, Nextcloud). Only changed &amp; allowed files are downloaded.</p>
           <form id="subForm" class="toolbar-group">
-            <input id="subUrlInput" class="path-input" type="url" required placeholder="https://example.org/oru-feed.json" />
-            <button class="primary-btn" type="submit" data-i18n="syncFeed">Subscribe &amp; Sync</button>
+            <input id="subUrlInput" class="path-input" type="url" required placeholder="https://example.org/oru-feed.json or Dropbox / Google Drive .oru link" />
+            <button class="primary-btn" type="submit" data-i18n="syncFeed">Subscribe &amp; Delta Sync</button>
           </form>
+          <div id="subPolicySummary" class="muted" style="margin-block:0.6rem;font-size:0.84rem;"></div>
           <div id="subStatus" class="status-banner" hidden></div>
           <div id="subscriptionsList" class="subs-list"></div>
         </div>
@@ -193,6 +206,46 @@
           <label class="checkbox-row">
             <input id="setAiCache" type="checkbox" />
             <span>Cache translations locally to avoid duplicate API calls</span>
+          </label>
+
+          <h2>Delta Sync &amp; Media Bandwidth Filters</h2>
+          <p class="muted">Choose what Oru Viewer downloads during subscription updates. Core text/HTML is always synced; skipped media can still be downloaded individually on demand inside the Reader.</p>
+          <label>
+            <span>Images</span>
+            <select id="syncPolicyImages">
+              <option value="all">Download all images (Unlimited)</option>
+              <option value="262144">Only images ≤ 250 KB</option>
+              <option value="1048576">Only images ≤ 1 MB</option>
+              <option value="5242880">Only images ≤ 5 MB</option>
+              <option value="off">Skip all images</option>
+            </select>
+          </label>
+          <label>
+            <span>Voice Notes &amp; Audio</span>
+            <select id="syncPolicyAudio">
+              <option value="all">Download all audio (Unlimited)</option>
+              <option value="2097152">Only audio ≤ 2 MB</option>
+              <option value="10485760">Only audio ≤ 10 MB</option>
+              <option value="off">Skip all audio</option>
+            </select>
+          </label>
+          <label>
+            <span>Videos</span>
+            <select id="syncPolicyVideo">
+              <option value="all">Download all videos (Unlimited)</option>
+              <option value="10485760">Only videos ≤ 10 MB</option>
+              <option value="52428800">Only videos ≤ 50 MB</option>
+              <option value="off">Skip all videos</option>
+            </select>
+          </label>
+          <label>
+            <span>Downloadable Attachments (PDF, ZIP, files...)</span>
+            <select id="syncPolicyAttachments">
+              <option value="all">Download all files (Unlimited)</option>
+              <option value="5242880">Only files ≤ 5 MB</option>
+              <option value="20971520">Only files ≤ 20 MB</option>
+              <option value="off">Skip all downloadable files</option>
+            </select>
           </label>
 
           <h2 data-i18n="networkSettings">Network &amp; Proxy</h2>

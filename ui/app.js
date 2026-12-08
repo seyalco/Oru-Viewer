@@ -163,6 +163,13 @@ const transport = {
     if (isTauri()) return window.__TAURI__.core.invoke('cmd_sync_subscription', { url });
     return httpJson('/api/subscriptions/sync', { method: 'POST', body: JSON.stringify({ url }) });
   },
+  async fetchOmittedAsset(bookId, path) {
+    if (isTauri()) return window.__TAURI__.core.invoke('cmd_fetch_omitted_asset', { bookId, path });
+    return httpJson(`/api/books/${encodeURIComponent(bookId)}/fetch-asset`, {
+      method: 'POST',
+      body: JSON.stringify({ path }),
+    });
+  },
   async translate(req) {
     if (isTauri()) return window.__TAURI__.core.invoke('cmd_translate', { req });
     return httpJson('/api/translate', { method: 'POST', body: JSON.stringify(req) });
@@ -401,9 +408,90 @@ function renderBookPanels() {
         .map((n) => `<li>${n.quote ? `<em>“${escapeHtml(n.quote)}”</em><br/>` : ''}${escapeHtml(n.note)}</li>`)
         .join('')
     : '<li class="muted">No notes yet.</li>';
+
+  // Render Skipped Media (On-Demand Download) drawer when SyncPolicy omitted files
+  const omittedMap = bstate.omitted_assets || {};
+  const omittedEntries = Object.values(omittedMap);
+  const omBtn = document.getElementById('toggleOmittedBtn');
+  const omList = document.getElementById('omittedList');
+  if (omBtn && omList) {
+    omBtn.hidden = omittedEntries.length === 0;
+    omBtn.textContent = `⬇ Skipped Media (${omittedEntries.length})`;
+    omList.innerHTML = '';
+    if (!omittedEntries.length) {
+      omList.innerHTML = '<li class="muted">All media files for this book are downloaded locally.</li>';
+    } else {
+      for (const asset of omittedEntries) {
+        const li = document.createElement('li');
+        li.style.display = 'flex';
+        li.style.justifyContent = 'space-between';
+        li.style.alignItems = 'center';
+        li.style.gap = '0.5rem';
+        const shortName = asset.path.split('/').pop() || asset.path;
+        li.innerHTML = `
+          <div>
+            <strong>${escapeHtml(shortName)}</strong>
+            <div class="book-card-meta">${escapeHtml(asset.category)} · ${formatBytes(asset.size)}</div>
+          </div>
+          <button type="button" class="ghost-btn">⬇ Download</button>
+        `;
+        const dlBtn = li.querySelector('button');
+        dlBtn.addEventListener('click', async () => {
+          dlBtn.disabled = true;
+          dlBtn.textContent = 'Downloading...';
+          try {
+            await transport.fetchOmittedAsset(bookId, asset.path);
+            await refreshSnapshot();
+            if (state.activeBookId === bookId && state.activeRoute) {
+              loadFrame(bookId, state.activeRoute);
+            }
+          } catch (err) {
+            dlBtn.disabled = false;
+            dlBtn.textContent = 'Retry';
+            alert(`Download failed: ${err.message || err}`);
+          }
+        });
+        omList.appendChild(li);
+      }
+    }
+  }
+}
+
+function formatBytes(n) {
+  const bytes = Number(n || 0);
+  if (bytes >= 1024 * 1024) return `${(bytes / (1024 * 1024)).toFixed(2)} MB`;
+  if (bytes >= 1024) return `${(bytes / 1024).toFixed(1)} KB`;
+  return `${bytes} B`;
+}
+
+function ruleToSelectValue(rule) {
+  if (!rule) return 'all';
+  if (rule.enabled === false) return 'off';
+  if (typeof rule.max_bytes === 'number') return String(rule.max_bytes);
+  return 'all';
+}
+
+function selectValueToRule(val) {
+  if (val === 'off') return { enabled: false, max_bytes: null };
+  if (val === 'all') return { enabled: true, max_bytes: null };
+  const n = Number(val);
+  return Number.isFinite(n) && n > 0 ? { enabled: true, max_bytes: n } : { enabled: true, max_bytes: null };
+}
+
+function describeRule(name, rule) {
+  if (!rule || (rule.enabled !== false && rule.max_bytes == null)) return `${name}: All`;
+  if (rule.enabled === false) return `${name}: Skip`;
+  return `${name}: ≤ ${formatBytes(rule.max_bytes)}`;
 }
 
 function renderSubscriptions() {
+  const polBox = document.getElementById('subPolicySummary');
+  if (polBox && state.snapshot?.settings?.sync_policy) {
+    const p = state.snapshot.settings.sync_policy;
+    polBox.innerHTML = `Active Sync Filter — ${escapeHtml(describeRule('Images', p.images))} · ${escapeHtml(describeRule('Audio', p.audio))} · ${escapeHtml(describeRule('Video', p.video))} · ${escapeHtml(describeRule('Files', p.attachments))} <button type="button" id="editSyncFilterBtn" class="ghost-btn" style="padding:0.15rem 0.5rem;font-size:0.78rem;margin-inline-start:0.4rem;">Edit Filters</button>`;
+    polBox.querySelector('#editSyncFilterBtn')?.addEventListener('click', () => switchView('settings'));
+  }
+
   const list = document.getElementById('subscriptionsList');
   const subs = Object.values(state.snapshot.subscriptions || {});
   if (!subs.length) {
@@ -419,7 +507,7 @@ function renderSubscriptions() {
         <strong>${escapeHtml(sub.title || sub.url)}</strong>
         <div class="book-card-meta">${escapeHtml(sub.url)} · Checked: ${escapeHtml(sub.last_checked_at || 'never')}</div>
       </div>
-      <button class="ghost-btn" type="button">Sync</button>
+      <button class="ghost-btn" type="button">Delta Sync</button>
     `;
     row.querySelector('button').addEventListener('click', () => triggerSync(sub.url));
     list.appendChild(row);
@@ -429,12 +517,20 @@ function renderSubscriptions() {
 async function triggerSync(url) {
   const status = document.getElementById('subStatus');
   status.hidden = false;
-  status.textContent = 'Syncing subscription...';
+  status.textContent = 'Running delta sync...';
   try {
     const res = await transport.syncSubscription(url);
-    status.textContent = res.not_modified
-      ? 'Feed up to date (304 Not Modified).'
-      : `Synced "${res.feed_title || url}": ${res.updated_books.length} updated, ${res.skipped_books.length} unchanged.`;
+    if (res.not_modified) {
+      status.textContent = 'Feed up to date (304 Not Modified — 0 bytes downloaded).';
+    } else if (res.reports && res.reports.length) {
+      const lines = res.reports.map(
+        (r) =>
+          `${r.book_id} v${r.edition} [${r.strategy}]: downloaded ${r.downloaded_files} files (${formatBytes(r.downloaded_bytes)}), reused ${r.reused_files} (${formatBytes(r.reused_bytes)} saved), skipped ${r.skipped_files} by filter (${formatBytes(r.skipped_bytes)})`
+      );
+      status.textContent = `Synced "${res.feed_title || url}": ${lines.join(' | ')}`;
+    } else {
+      status.textContent = `Synced "${res.feed_title || url}": ${res.updated_books.length} updated, ${res.skipped_books.length} unchanged.`;
+    }
     await refreshSnapshot();
   } catch (err) {
     status.textContent = `Sync failed: ${err.message || err}`;
@@ -455,6 +551,12 @@ function populateSettings() {
   document.getElementById('setAiTargetLang').value = s.ai_target_lang;
   document.getElementById('setAiCache').checked = s.ai_cache_translations;
   document.getElementById('setProxy').value = s.proxy_url || '';
+
+  const p = s.sync_policy || {};
+  document.getElementById('syncPolicyImages').value = ruleToSelectValue(p.images);
+  document.getElementById('syncPolicyAudio').value = ruleToSelectValue(p.audio);
+  document.getElementById('syncPolicyVideo').value = ruleToSelectValue(p.video);
+  document.getElementById('syncPolicyAttachments').value = ruleToSelectValue(p.attachments);
 }
 
 function escapeHtml(str) {
@@ -572,6 +674,7 @@ for (const [btnId, drawerId] of [
   ['toggleTocBtn', 'tocDrawer'],
   ['toggleNotesBtn', 'notesDrawer'],
   ['toggleTranslateBtn', 'translateDrawer'],
+  ['toggleOmittedBtn', 'omittedDrawer'],
 ]) {
   document.getElementById(btnId).addEventListener('click', () => {
     const el = document.getElementById(drawerId);
@@ -662,6 +765,12 @@ document.getElementById('settingsForm').addEventListener('submit', async (e) => 
     ai_model: document.getElementById('setAiModel').value.trim(),
     ai_target_lang: document.getElementById('setAiTargetLang').value.trim(),
     ai_cache_translations: document.getElementById('setAiCache').checked,
+    sync_policy: {
+      images: selectValueToRule(document.getElementById('syncPolicyImages').value),
+      audio: selectValueToRule(document.getElementById('syncPolicyAudio').value),
+      video: selectValueToRule(document.getElementById('syncPolicyVideo').value),
+      attachments: selectValueToRule(document.getElementById('syncPolicyAttachments').value),
+    },
   };
   const apiKey = document.getElementById('setAiKey').value.trim();
   await transport.updateSettings(settings, apiKey || null);

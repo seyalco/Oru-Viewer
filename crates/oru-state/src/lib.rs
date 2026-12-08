@@ -5,7 +5,7 @@
 //! live here, keyed by stable `manifest.id`.
 
 use chrono::Utc;
-use oru_format::{sha256_file, OruArchive};
+use oru_format::{sha256_file, OmittedAsset, OruArchive, SyncPolicy};
 use serde::{Deserialize, Serialize};
 use std::collections::BTreeMap;
 use std::path::{Path, PathBuf};
@@ -54,6 +54,8 @@ pub struct LibraryEntry {
     pub added_at: String,
     pub last_opened_at: Option<String>,
     pub subscription_url: Option<String>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub sync_policy_fingerprint: Option<String>,
 }
 
 #[derive(Debug, Clone, Default, Serialize, Deserialize)]
@@ -93,6 +95,9 @@ pub struct BookState {
     pub guest_kv: BTreeMap<String, serde_json::Value>,
     #[serde(default)]
     pub translation_cache: BTreeMap<String, String>,
+    /// Media/attachment entries intentionally skipped by the reader's `SyncPolicy` (enables 1-click on-demand download).
+    #[serde(default)]
+    pub omitted_assets: BTreeMap<String, OmittedAsset>,
 }
 
 #[derive(Debug, Clone, Serialize, Deserialize)]
@@ -119,6 +124,8 @@ pub struct ViewerSettings {
     pub ai_model: String,
     pub ai_target_lang: String,
     pub ai_cache_translations: bool,
+    #[serde(default)]
+    pub sync_policy: SyncPolicy,
 }
 
 impl Default for ViewerSettings {
@@ -136,6 +143,7 @@ impl Default for ViewerSettings {
             ai_model: "gpt-4o-mini".to_string(),
             ai_target_lang: "Persian".to_string(),
             ai_cache_translations: true,
+            sync_policy: SyncPolicy::default(),
         }
     }
 }
@@ -228,6 +236,7 @@ impl StateStore {
             subscription_url: subscription_url
                 .or_else(|| m.subscription.as_ref().map(|s| s.feed_url.clone()))
                 .or_else(|| prev.and_then(|p| p.subscription_url.clone())),
+            sync_policy_fingerprint: prev.and_then(|p| p.sync_policy_fingerprint.clone()),
         };
 
         self.snapshot.library.insert(m.id.clone(), entry.clone());
@@ -434,6 +443,40 @@ impl StateStore {
     pub fn remove_subscription(&mut self, url: &str) -> Result<()> {
         self.snapshot.subscriptions.remove(url);
         self.save()
+    }
+
+    pub fn set_omitted_assets(
+        &mut self,
+        book_id: &str,
+        omitted: BTreeMap<String, OmittedAsset>,
+    ) -> Result<()> {
+        let state = self.snapshot.books.entry(book_id.to_string()).or_default();
+        state.omitted_assets = omitted;
+        self.save()
+    }
+
+    pub fn remove_omitted_asset(&mut self, book_id: &str, path: &str) -> Result<()> {
+        if let Some(state) = self.snapshot.books.get_mut(book_id) {
+            state.omitted_assets.remove(path);
+            self.save()?;
+        }
+        Ok(())
+    }
+
+    pub fn omitted_asset(&self, book_id: &str, path: &str) -> Option<&OmittedAsset> {
+        self.snapshot.books.get(book_id)?.omitted_assets.get(path)
+    }
+
+    pub fn set_book_sync_policy_fingerprint(
+        &mut self,
+        book_id: &str,
+        fp: Option<String>,
+    ) -> Result<()> {
+        if let Some(lib) = self.snapshot.library.get_mut(book_id) {
+            lib.sync_policy_fingerprint = fp;
+            self.save()?;
+        }
+        Ok(())
     }
 
     pub fn export_json(&self) -> Result<String> {

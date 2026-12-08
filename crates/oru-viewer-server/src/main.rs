@@ -13,10 +13,10 @@ use base64::Engine;
 use clap::Parser;
 use oru_format::{
     build_book_csp, inject_guest_bridge_html, parse_http_range_header, resolve_site_path,
-    OruArchive,
+    OruArchive, SyncAssetCategory,
 };
 use oru_state::{StateStore, ViewerSettings};
-use oru_subscribe::sync_subscription;
+use oru_subscribe::{fetch_omitted_asset, sync_subscription};
 use oru_translate::{translate_passage, MemorySecretStore, SecretStore, TranslateRequest};
 use serde::Deserialize;
 use serde_json::json;
@@ -99,6 +99,7 @@ pub fn build_router(state: AppState) -> Router {
         .route("/api/books/{id}/annotations", post(api_add_annotation))
         .route("/api/books/{id}/bookmarks", post(api_add_bookmark))
         .route("/api/books/{id}/reset", post(api_reset_book))
+        .route("/api/books/{id}/fetch-asset", post(api_fetch_omitted_asset))
         .route("/api/subscriptions/sync", post(api_sync_subscription))
         .route("/api/translate", post(api_translate))
         .route("/api/settings", post(api_update_settings))
@@ -319,6 +320,30 @@ async fn api_reset_book(
 }
 
 #[derive(Deserialize)]
+struct FetchAssetBody {
+    path: String,
+}
+
+async fn api_fetch_omitted_asset(
+    State(state): State<AppState>,
+    AxumPath(id): AxumPath<String>,
+    Json(body): Json<FetchAssetBody>,
+) -> Response {
+    let mut store = state.store.write().await;
+    match fetch_omitted_asset(&id, &body.path, &mut store).await {
+        Ok(fetched) => {
+            if let Some(lib) = store.snapshot().library.get(&id) {
+                if let Ok(arc) = OruArchive::open(&lib.file_path) {
+                    state.archives.write().await.insert(id.clone(), arc);
+                }
+            }
+            (StatusCode::OK, Json(fetched)).into_response()
+        }
+        Err(e) => (StatusCode::BAD_GATEWAY, Json(json!({ "error": e.to_string() }))).into_response(),
+    }
+}
+
+#[derive(Deserialize)]
 struct SyncBody {
     url: String,
 }
@@ -419,6 +444,34 @@ async fn serve_book_entry(
     };
 
     let Some(meta) = archive.lookup(&lookup_path) else {
+        // If this entry was intentionally skipped by the reader's SyncPolicy, return a clean
+        // inline SVG placeholder for images so pages never render broken image icons.
+        if let Some(omitted) = state.store.read().await.omitted_asset(&id, &lookup_path).cloned() {
+            if omitted.category == SyncAssetCategory::Image {
+                let kb = (omitted.size as f64) / 1024.0;
+                let size_label = if kb >= 1024.0 {
+                    format!("{:.1} MB", kb / 1024.0)
+                } else {
+                    format!("{:.0} KB", kb)
+                };
+                let svg = format!(
+                    r##"<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 640 220" width="640" height="220">
+  <rect width="640" height="220" rx="16" fill="#1e293b" stroke="#475569" stroke-width="2" stroke-dasharray="8 6"/>
+  <text x="320" y="96" text-anchor="middle" fill="#e2e8f0" font-family="system-ui, sans-serif" font-size="20" font-weight="700">Image skipped by Sync Filter ({size_label})</text>
+  <text x="320" y="132" text-anchor="middle" fill="#94a3b8" font-family="system-ui, sans-serif" font-size="14">Open "Skipped Media" in Oru Viewer to download this file on demand</text>
+</svg>"##
+                );
+                return (
+                    StatusCode::OK,
+                    [
+                        (header::CONTENT_TYPE, "image/svg+xml; charset=utf-8"),
+                        (header::X_CONTENT_TYPE_OPTIONS, "nosniff"),
+                    ],
+                    svg,
+                )
+                    .into_response();
+            }
+        }
         return (StatusCode::NOT_FOUND, "entry not found in .oru archive").into_response();
     };
 

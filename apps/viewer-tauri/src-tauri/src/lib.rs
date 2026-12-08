@@ -1,12 +1,12 @@
 use base64::Engine;
 use oru_format::{
     build_book_csp, inject_guest_bridge_html, parse_http_range_header, resolve_site_path,
-    Manifest, OruArchive,
+    Manifest, OmittedAsset, OruArchive,
 };
 use oru_state::{
     Annotation, Bookmark, LibraryEntry, ReadingProgress, StateStore, StoreSnapshot, ViewerSettings,
 };
-use oru_subscribe::{sync_subscription, FeedCheckOutcome};
+use oru_subscribe::{fetch_omitted_asset, sync_subscription, FeedCheckOutcome};
 use oru_translate::{
     translate_passage, MemorySecretStore, SecretStore, TranslateRequest, TranslateResponse,
 };
@@ -173,6 +173,27 @@ async fn cmd_reset_book(
         .await
         .reset_book_state(&book_id, keep_notes)
         .map_err(|e| e.to_string())
+}
+
+#[tauri::command]
+async fn cmd_fetch_omitted_asset(
+    host: State<'_, Arc<ViewerHost>>,
+    book_id: String,
+    path: String,
+) -> Result<OmittedAsset, String> {
+    let mut store = host.store.write().await;
+    let fetched = fetch_omitted_asset(&book_id, &path, &mut store)
+        .await
+        .map_err(|e| e.to_string())?;
+    if let Some(lib) = store.snapshot().library.get(&book_id) {
+        if let Ok(arc) = OruArchive::open(&lib.file_path) {
+            host.archives
+                .write()
+                .map_err(|e| e.to_string())?
+                .insert(book_id, arc);
+        }
+    }
+    Ok(fetched)
 }
 
 #[tauri::command]
@@ -390,6 +411,7 @@ pub fn run() {
             cmd_add_annotation,
             cmd_add_bookmark,
             cmd_reset_book,
+            cmd_fetch_omitted_asset,
             cmd_sync_subscription,
             cmd_translate,
             cmd_update_settings,
