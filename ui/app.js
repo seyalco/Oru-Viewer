@@ -66,7 +66,9 @@ const I18N = {
 const isTauri = () => Boolean(window.__TAURI__ && window.__TAURI__.core && window.__TAURI__.core.invoke);
 
 function bookAssetUrl(bookId, archivePath) {
-  const cleanPath = String(archivePath || '').replace(/^\/+/, '');
+  const [rawPath, hashPart] = String(archivePath || '').split('#');
+  const cleanPath = rawPath.replace(/^\/+/, '');
+  const hashSuffix = hashPart ? `#${hashPart}` : '';
   const encodedId = encodeURIComponent(bookId);
   if (isTauri()) {
     // Tauri v2 maps custom URI schemes to http://<scheme>.localhost on Android & Windows,
@@ -74,9 +76,9 @@ function bookAssetUrl(bookId, archivePath) {
     const ua = navigator.userAgent || '';
     const usesHttpLocalhost = /Android|Windows/i.test(ua);
     const origin = usesHttpLocalhost ? 'http://oru.localhost' : 'oru://localhost';
-    return `${origin}/${encodedId}/${cleanPath}`;
+    return `${origin}/${encodedId}/${cleanPath}${hashSuffix}`;
   }
-  return `/books/${encodedId}/${cleanPath}`;
+  return `/books/${encodedId}/${cleanPath}${hashSuffix}`;
 }
 
 async function httpJson(path, opts = {}) {
@@ -200,6 +202,7 @@ const transport = {
 const state = {
   snapshot: null,
   manifests: {},
+  searchIndexes: {},
   openTabs: [],
   activeBookId: null,
   activeRoute: null,
@@ -355,6 +358,11 @@ function renderBookPanels() {
   const bookId = state.activeBookId;
   const manifest = state.manifests[bookId];
   if (!manifest) return;
+
+  const searchBtn = document.getElementById('toggleSearchBtn');
+  if (searchBtn) {
+    searchBtn.hidden = !manifest.search?.path;
+  }
 
   const localeSelect = document.getElementById('localeSelect');
   const localeEntries = Object.entries(manifest.locales || {});
@@ -672,6 +680,7 @@ document.getElementById('localeSelect').addEventListener('change', (e) => {
 
 for (const [btnId, drawerId] of [
   ['toggleTocBtn', 'tocDrawer'],
+  ['toggleSearchBtn', 'searchDrawer'],
   ['toggleNotesBtn', 'notesDrawer'],
   ['toggleTranslateBtn', 'translateDrawer'],
   ['toggleOmittedBtn', 'omittedDrawer'],
@@ -679,8 +688,57 @@ for (const [btnId, drawerId] of [
   document.getElementById(btnId).addEventListener('click', () => {
     const el = document.getElementById(drawerId);
     el.hidden = !el.hidden;
+    if (drawerId === 'searchDrawer' && !el.hidden) {
+      document.getElementById('bookSearchInput')?.focus();
+    }
   });
 }
+
+document.getElementById('bookSearchInput')?.addEventListener('input', async (ev) => {
+  const q = (ev.target.value || '').trim().toLowerCase();
+  const list = document.getElementById('bookSearchResults');
+  const bookId = state.activeBookId;
+  const manifest = state.manifests[bookId];
+  if (!q || !bookId || !manifest?.search?.path) {
+    list.innerHTML = '';
+    return;
+  }
+  if (!state.searchIndexes[bookId]) {
+    try {
+      const res = await fetch(bookAssetUrl(bookId, manifest.search.path));
+      state.searchIndexes[bookId] = res.ok ? await res.json() : [];
+    } catch {
+      state.searchIndexes[bookId] = [];
+    }
+  }
+  const hits = (state.searchIndexes[bookId] || [])
+    .filter(
+      (d) =>
+        (d.title || '').toLowerCase().includes(q) ||
+        (d.text || '').toLowerCase().includes(q) ||
+        (d.tags || []).some((t) => t.toLowerCase().includes(q))
+    )
+    .slice(0, 25);
+  list.innerHTML = '';
+  if (!hits.length) {
+    list.innerHTML = '<li class="muted">No matching passages found.</li>';
+    return;
+  }
+  for (const h of hits) {
+    const li = document.createElement('li');
+    const a = document.createElement('a');
+    a.href = '#';
+    a.innerHTML = `<strong>${escapeHtml(h.icon || '📓')} ${escapeHtml(h.title)}</strong><br/><span class="muted">${escapeHtml((h.text || '').slice(0, 100))}</span>`;
+    a.addEventListener('click', (e) => {
+      e.preventDefault();
+      const target = h.path.startsWith('site/') ? h.path : `site/${h.path}`;
+      loadFrame(bookId, target);
+      if (window.innerWidth <= 768) document.getElementById('searchDrawer').hidden = true;
+    });
+    li.appendChild(a);
+    list.appendChild(li);
+  }
+});
 
 document.querySelectorAll('.close-drawer').forEach((b) => {
   b.addEventListener('click', () => {

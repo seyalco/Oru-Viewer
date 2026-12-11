@@ -48,6 +48,7 @@
         <div class="reader-controls">
           <div class="reader-controls-group">
             <button id="toggleTocBtn" class="ghost-btn" type="button" data-i18n="toc">TOC</button>
+            <button id="toggleSearchBtn" class="ghost-btn" type="button" hidden>🔍 Search</button>
             <select id="localeSelect" class="compact-select" hidden></select>
             <button id="toggleNotesBtn" class="ghost-btn" type="button" data-i18n="notes">Notes</button>
             <button id="toggleTranslateBtn" class="ghost-btn" type="button" data-i18n="aiTranslate">AI Translate</button>
@@ -67,6 +68,17 @@
               <button class="ghost-btn close-drawer" data-target="tocDrawer" type="button">✕</button>
             </div>
             <div id="tocList" class="drawer-body"></div>
+          </aside>
+
+          <aside id="searchDrawer" class="side-drawer" hidden>
+            <div class="drawer-head">
+              <strong>🔍 Search Book</strong>
+              <button class="ghost-btn close-drawer" data-target="searchDrawer" type="button">✕</button>
+            </div>
+            <div class="drawer-body">
+              <input id="bookSearchInput" class="search-input" type="search" placeholder="Search topics, notes, captions, #tags..." />
+              <ul id="bookSearchResults" class="compact-list" style="margin-block-start:0.6rem;"></ul>
+            </div>
           </aside>
 
           <div class="reader-frame-wrap">
